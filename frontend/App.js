@@ -1,190 +1,181 @@
+import React, { useState, useEffect } from "react";
+import { View, FlatList, StyleSheet, Alert } from "react-native";
+import { Provider as PaperProvider, Button, Card, Title, Paragraph, Text } from "react-native-paper";
 
-import React, { useState } from "react";
-import {
-  SafeAreaView,
-  View,
-  Text,
-  TouchableOpacity,
-  FlatList,
-  StyleSheet,
-  ActivityIndicator,
-  StatusBar,
-} from "react-native";
+// API URL configuration - uses environment variable or defaults to localhost
+const API_URL = process.env.EXPO_PUBLIC_API_URL || "https://midterm-mad-solution.vercel.app";
 
 export default function App() {
   const [menu, setMenu] = useState([]);
-  const [randomItem, setRandomItem] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  // 👇 Change this if you're using emulator or real device
-  const BASE_URL = "http://192.168.0.120:3000"; // Android emulator
-  // const BASE_URL = "http://localhost:3000"; // iOS simulator
-  // const BASE_URL = "http://192.168.0.120:3000"; // Physical device (replace with your local IP)
-
-  const fetchFullMenu = async () => {
+  const fetchMenu = async () => {
     setLoading(true);
-    setRandomItem(null);
+    setError(null);
     try {
-      const res = await fetch(`${BASE_URL}/menu`);
-      const json = await res.json();
-      if (json.success) setMenu(json.data);
-    } catch (error) {
-      alert("Failed to fetch full menu ❌");
-    } finally {
-      setLoading(false);
+      const res = await fetch(`${API_URL}/menu`);
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      const response = await res.json();
+      // Backend returns { success: true, data: [...] }
+      if (response.success && response.data) {
+        setMenu(response.data);
+      } else {
+        throw new Error("Invalid response format from server");
+      }
+    } catch (err) {
+      console.error("Error fetching menu:", err);
+      setError(`Failed to load menu: ${err.message}`);
+      Alert.alert("Error", `Failed to load menu: ${err.message}`);
     }
+    setLoading(false);
   };
 
-  const fetchRandomItem = async () => {
+  const fetchRandom = async () => {
     setLoading(true);
-    setMenu([]);
+    setError(null);
     try {
-      const res = await fetch(`${BASE_URL}/menu/random`);
-      const json = await res.json();
-      if (json.success) setRandomItem(json.data);
-    } catch (error) {
-      alert("Failed to fetch random item ❌");
-    } finally {
-      setLoading(false);
+      const res = await fetch(`${API_URL}/menu/random`);
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      const response = await res.json();
+      // Backend returns { success: true, data: {...} }
+      if (response.success && response.data) {
+        setMenu([response.data]);
+      } else {
+        throw new Error("Invalid response format from server");
+      }
+    } catch (err) {
+      console.error("Error fetching random item:", err);
+      setError(`Failed to load random item: ${err.message}`);
+      Alert.alert("Error", `Failed to load random item: ${err.message}`);
     }
+    setLoading(false);
   };
 
-  const renderMenuItem = ({ item }) => (
-    <View style={styles.card}>
-      <Text style={styles.itemName}>{item.name}</Text>
-      <Text style={styles.itemCategory}>{item.category}</Text>
-      <Text style={styles.itemPrice}>Rs. {Number(item.price).toFixed(2)}</Text>
-      <Text style={[styles.stock, { color: item.inStock ? "#3CB371" : "#E74C3C" }]}>
-        {item.inStock ? "In Stock" : "Out of Stock"}
-      </Text>
+  // Load menu data when component mounts
+  useEffect(() => {
+    fetchMenu();
+  }, []);
+
+  // Header component for FlatList
+  const ListHeader = () => (
+    <View>
+      <Text style={styles.title}>☕ Coffee Shop Menu ☕</Text>
+      <View style={styles.buttonContainer}>
+        <Button
+          mode="contained"
+          onPress={fetchMenu}
+          style={styles.button}
+          contentStyle={{ paddingVertical: 8 }}
+        >
+          Full Menu
+        </Button>
+        <Button
+          mode="contained"
+          onPress={fetchRandom}
+          style={[styles.button, { backgroundColor: "#8d6e63" }]}
+          contentStyle={{ paddingVertical: 8 }}
+        >
+          Surprise Me
+        </Button>
+      </View>
+      {loading && <Text style={styles.loading}>Loading...</Text>}
+      {error && <Text style={styles.error}>{error}</Text>}
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor="#4B2E05" barStyle="light-content" />
-      <Text style={styles.title}>☕ Coffee Shop Menu</Text>
-
-      <View style={styles.buttonRow}>
-        <TouchableOpacity style={[styles.button, { backgroundColor: "#6F4E37" }]} onPress={fetchFullMenu}>
-          <Text style={styles.buttonText}>Full Menu</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.button, { backgroundColor: "#D4A373" }]} onPress={fetchRandomItem}>
-          <Text style={styles.buttonText}>Surprise Me 🎲</Text>
-        </TouchableOpacity>
-      </View>
-
-      {loading && <ActivityIndicator size="large" color="#6F4E37" style={{ marginTop: 40 }} />}
-
-      {randomItem && !loading && (
-        <View style={styles.randomCard}>
-          <Text style={styles.randomTitle}>Today's Surprise!</Text>
-          <Text style={styles.randomName}>{randomItem.name}</Text>
-          <Text style={styles.randomCategory}>{randomItem.category}</Text>
-          <Text style={styles.randomPrice}>Rs. {Number(randomItem.price).toFixed(2)}</Text>
-        </View>
-      )}
-
-      {menu.length > 0 && !loading && (
+    <PaperProvider>
+      <View style={styles.container}>
         <FlatList
           data={menu}
           keyExtractor={(item) => item._id}
-          renderItem={renderMenuItem}
-          contentContainerStyle={{ paddingBottom: 100 }}
-          style={{ marginTop: 20, width: "100%" }}
+          renderItem={({ item }) => (
+            <Card style={styles.card}>
+              <Card.Content>
+                <Title style={styles.itemName}>{item.name}</Title>
+                <Paragraph style={styles.category}>{item.category}</Paragraph>
+                <Paragraph style={styles.price}>Rs. {item.price}</Paragraph>
+                {!item.inStock && <Text style={styles.outOfStock}>Out of Stock ❌</Text>}
+              </Card.Content>
+            </Card>
+          )}
+          ListHeaderComponent={ListHeader}
+          contentContainerStyle={{ paddingBottom: 20 }}
         />
-      )}
-    </SafeAreaView>
+      </View>
+    </PaperProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAF3E0",
+    backgroundColor: "#f3e5f5",
     alignItems: "center",
+    paddingTop: 60,
     paddingHorizontal: 16,
   },
   title: {
     fontSize: 26,
     fontWeight: "bold",
-    color: "#4B2E05",
-    marginTop: 20,
-    marginBottom: 10,
+    color: "#4e342e",
+    marginBottom: 20,
+    textAlign: "center",
   },
-  buttonRow: {
+  buttonContainer: {
     flexDirection: "row",
-    marginVertical: 20,
+    justifyContent: "space-between",
+    width: "100%",
+    marginBottom: 20,
   },
   button: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    marginHorizontal: 8,
-    elevation: 3,
-  },
-  buttonText: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 16,
+    width: "48%",
+    backgroundColor: "#6d4c41",
   },
   card: {
-    backgroundColor: "#FFF",
-    padding: 15,
-    marginVertical: 6,
-    marginHorizontal: 5,
-    borderRadius: 10,
-    elevation: 3,
+    marginBottom: 12,
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    elevation: 4,
   },
   itemName: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "bold",
-    color: "#4B2E05",
+    color: "#3e2723",
   },
-  itemCategory: {
+  category: {
     fontSize: 14,
-    color: "#7E675E",
-    marginBottom: 4,
+    color: "#6d4c41",
+    marginVertical: 2,
   },
-  itemPrice: {
+  price: {
     fontSize: 16,
-    color: "#D2691E",
-    fontWeight: "600",
-  },
-  stock: {
-    marginTop: 4,
-    fontWeight: "600",
-  },
-  randomCard: {
-    backgroundColor: "#FFF8DC",
-    padding: 20,
-    borderRadius: 15,
-    marginVertical: 20,
-    alignItems: "center",
-    elevation: 4,
-    width: "95%",
-  },
-  randomTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#6F4E37",
-  },
-  randomName: {
-    fontSize: 22,
     fontWeight: "bold",
-    color: "#4B2E05",
-    marginTop: 5,
+    color: "#388e3c",
   },
-  randomCategory: {
-    color: "#7E675E",
-    fontSize: 16,
-    marginVertical: 3,
+  outOfStock: {
+    color: "red",
+    fontStyle: "italic",
+    marginTop: 4,
   },
-  randomPrice: {
+  loading: {
     fontSize: 18,
-    color: "#C67C48",
-    fontWeight: "700",
-    marginTop: 5,
+    color: "#6d4c41",
+    marginVertical: 10,
+    textAlign: "center",
+  },
+  error: {
+    fontSize: 14,
+    color: "#d32f2f",
+    marginVertical: 10,
+    textAlign: "center",
+    padding: 10,
+    backgroundColor: "#ffebee",
+    borderRadius: 8,
   },
 });
